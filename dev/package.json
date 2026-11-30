@@ -1,0 +1,21 @@
+{
+  "name": "reaper-remote-deck-dev",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build and test tools for Remote Deck for REAPER (the RD-8 Open Stage Control surface)",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/michroma": "5.3.0",
+    "@fontsource/permanent-marker": "5.3.0",
+    "dseg": "0.46.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0",
+    "wasmoon": "^1.16.0"
+  }
+}

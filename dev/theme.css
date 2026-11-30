@@ -1,0 +1,342 @@
+/*
+ * RD-8 theme for Open Stage Control
+ * Late-70s multitrack look: dark powder-coat faceplates, cream silkscreen, orange / amber / teal
+ * accents, walnut end cheeks, console-tape scribble strips, seven-segment counter, needle meters.
+ *
+ * Fonts are embedded below (see the licence note in README).
+ */
+
+/*__FONTS__*/
+
+:root {
+    --rd-chassis: #141312;
+    --rd-plate: #262422;
+    --rd-plate-hi: #33302c;
+    --rd-plate-lo: #1b1a18;
+    --rd-ink: #e9dfc7;            /* cream silkscreen */
+    --rd-ink-dim: #a59c88;
+    --rd-ink-faint: #6f685b;
+    --rd-orange: #e8642a;
+    --rd-amber: #f2a72e;
+    --rd-red: #e03a2b;
+    --rd-teal: #2fa596;
+    --rd-green: #86c440;
+    --rd-tape: #efe6cf;
+    --rd-tape-ink: #23201c;
+    --rd-key: #d8d2c4;
+    --rd-key-lo: #9d978a;
+
+    /* Open Stage Control's own variables */
+    --color-background: var(--rd-chassis);
+    --color-ui-foreground: #2b2926;
+    --color-ui-background: #1f1d1b;
+    --color-ui-button: #3a3733;
+    --color-accent: var(--rd-orange);
+    --color-widget: var(--rd-orange);
+    --color-text: var(--rd-ink);
+    --color-text-solid: #fff7e2;
+}
+
+/* Scale the whole surface with the screen: the layout is drawn for 1280 x 800 and every size
+   in Open Stage Control is expressed in rem, so one line makes it fit any tablet. */
+html {
+    font-size: min(calc(100vw / 1280), calc(100vh / 760)) !important;
+}
+
+body {
+    font-family: "Barlow Condensed", "Roboto", sans-serif;
+    font-weight: 500;
+    font-size: 12rem;
+    letter-spacing: 0.6rem;
+}
+
+#osc-container { background: var(--rd-chassis); }
+
+/* the three-dot app menu, tucked into the corner of the brand plate */
+osc-toolbar#main-menu { left: 14rem; top: 2rem; opacity: 0.55; }
+
+/* ------------------------------------------------------------------ chassis */
+
+.root-container.rd-root {
+    background:
+        linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,0) 3rem, rgba(0,0,0,0) 11rem, rgba(0,0,0,.6) 14rem, rgba(0,0,0,0) 14.5rem,
+            rgba(0,0,0,0) calc(100% - 14.5rem), rgba(0,0,0,.6) calc(100% - 14rem), rgba(0,0,0,0) calc(100% - 11rem), rgba(0,0,0,0) calc(100% - 3rem), rgba(0,0,0,.55)),
+        repeating-linear-gradient(1deg, rgba(0,0,0,0) 0, rgba(0,0,0,0) 5rem, rgba(0,0,0,.16) 6rem, rgba(0,0,0,0) 9rem, rgba(255,220,170,.05) 13rem, rgba(0,0,0,0) 17rem),
+        linear-gradient(90deg, #5d3a1f 0, #7c4f2b 7rem, #5a371d 14rem, var(--rd-chassis) 14rem, var(--rd-chassis) calc(100% - 14rem), #5a371d calc(100% - 14rem), #7c4f2b calc(100% - 7rem), #5d3a1f 100%);
+}
+.root-container.rd-root > inner { margin: 0 !important; padding: 5rem 19rem; gap: 5rem; }
+
+.widget.panel-container { --widget-padding: 0rem; --line-width: 0rem; }
+.rd-root .panel-container > inner { gap: 4rem; }
+
+/* a faceplate module: powder coat, bevel, four screws */
+.rd-plate {
+    border-radius: 4rem;
+    background:
+        radial-gradient(circle at 7rem 7rem, #8b867b 0, #57534c 1.6rem, #1a1917 2.2rem, rgba(0,0,0,0) 2.9rem),
+        radial-gradient(circle at calc(100% - 7rem) 7rem, #8b867b 0, #57534c 1.6rem, #1a1917 2.2rem, rgba(0,0,0,0) 2.9rem),
+        radial-gradient(circle at 7rem calc(100% - 7rem), #8b867b 0, #57534c 1.6rem, #1a1917 2.2rem, rgba(0,0,0,0) 2.9rem),
+        radial-gradient(circle at calc(100% - 7rem) calc(100% - 7rem), #8b867b 0, #57534c 1.6rem, #1a1917 2.2rem, rgba(0,0,0,0) 2.9rem),
+        linear-gradient(180deg, var(--rd-plate-hi) 0, var(--rd-plate) 14rem, var(--rd-plate) calc(100% - 20rem), var(--rd-plate-lo) 100%);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.09), inset 0 -1rem 0 rgba(0,0,0,.6), inset 1rem 0 0 rgba(255,255,255,.03), inset -1rem 0 0 rgba(0,0,0,.35);
+    border: 1rem solid #0a0909;
+}
+.rd-plate > inner { padding: 5rem 8rem 7rem; gap: 4rem; }
+.rd-plate.rd-tight > inner { padding: 4rem 6rem 6rem; }
+
+/* silkscreen section titles */
+.rd-title {
+    font-family: "Michroma", "Barlow Condensed", sans-serif;
+    font-size: 7.5rem; letter-spacing: 1.8rem; line-height: 16rem; height: 16rem;
+    color: var(--rd-ink-dim); text-transform: uppercase; text-align: left;
+    display: flex; align-items: center; gap: 6rem; white-space: nowrap; overflow: hidden;
+}
+.rd-title:after { content: ""; flex: 1; height: 1rem; background: linear-gradient(90deg, var(--rd-ink-faint), rgba(111,104,91,0)); }
+.rd-title b { color: var(--rd-orange); font-weight: 400; }
+.rd-titlebar { background: none !important; }
+.rd-titlebar .html { padding: 0 12rem; line-height: 16rem; }
+
+/* strip every stock decoration off the widgets we restyle */
+.rd-key > inner:before, .rd-key > inner:after,
+.rd-row > inner:before, .rd-row > inner:after,
+.rd-lcd > inner:before, .rd-lcd > inner:after,
+.rd-raw > inner:before, .rd-raw > inner:after,
+.rd-cv > inner:before, .rd-cv > inner:after,
+.rd-sw:before, .rd-sw value:after { display: none !important; }
+.rd-raw { background: none !important; }
+
+/* ------------------------------------------------------------------ brand plate */
+
+.rd-brand .html { height: 100%; display: flex; align-items: center; gap: 9rem; padding: 0 10rem 0 30rem; line-height: 1; text-align: left; }
+.rd-brand .logo {
+    font-family: "Michroma", sans-serif; font-size: 17rem; letter-spacing: 1.5rem; color: var(--rd-ink);
+    text-shadow: 0 1rem 0 rgba(0,0,0,.8);
+}
+.rd-brand .logo b { color: var(--rd-orange); font-weight: 400; }
+.rd-brand .sub { font-family: "Michroma", sans-serif; font-size: 6rem; letter-spacing: 1.6rem; color: var(--rd-ink-dim); line-height: 9rem; text-transform: uppercase; }
+.rd-brand .stripes { flex: 1; height: 13rem; min-width: 10rem;
+    background: linear-gradient(180deg, var(--rd-orange) 0 3rem, rgba(0,0,0,0) 3rem 5rem, var(--rd-amber) 5rem 8rem, rgba(0,0,0,0) 8rem 10rem, var(--rd-teal) 10rem 13rem); opacity: .9; }
+
+/* ------------------------------------------------------------------ keys (buttons) */
+
+.rd-key {
+    --key-a: #46423d; --key-b: #2c2a27; --key-ink: var(--rd-ink); --lamp: var(--rd-orange);
+    border-radius: 4rem;
+    background: linear-gradient(180deg, var(--key-a), var(--key-b));
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.16), inset 0 -2rem 0 rgba(0,0,0,.45), 0 1rem 0 #000;
+    border: 1rem solid #090808;
+    color: var(--key-ink) !important;
+    transition: filter .05s;
+}
+.rd-key > inner { margin: 0; padding: 0; }
+.rd-key label { font-family: "Michroma", sans-serif; font-size: 8rem; letter-spacing: 1.2rem; border: 0; text-transform: uppercase; }
+.rd-key .html { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5rem; line-height: 1; pointer-events: none; }
+.rd-key .html .cap { font-family: "Michroma", sans-serif; font-size: 7rem; letter-spacing: 1.3rem; text-transform: uppercase; white-space: nowrap; }
+.rd-key .html .fa { font-size: 19rem; }
+.rd-key .html .cap.tiny { font-size: 5.5rem; letter-spacing: 1rem; opacity: .75; margin-top: -2rem; }
+.rd-key .html .lamp {
+    width: 22rem; height: 5rem; border-radius: 2rem; background: var(--lamp);
+    opacity: calc(0.16 + var(--rd-lit, 0) * 0.84);
+    box-shadow: 0 0 calc(var(--rd-lit, 0) * 9rem) var(--lamp), inset 0 1rem 0 rgba(255,255,255,.35);
+}
+.rd-key.on, .rd-key.pulse, .rd-key:active {
+    box-shadow: inset 0 2rem 4rem rgba(0,0,0,.65), 0 0 0 #000;
+    filter: brightness(.9);
+}
+.rd-key.on .html, .rd-key.on label { transform: translateY(1rem); }
+
+/* cream "piano" keys for the transport */
+.rd-key.rd-cream { --key-a: #ebe5d6; --key-b: #b9b2a2; --key-ink: #24211d; text-shadow: 0 1rem 0 rgba(255,255,255,.45); border-radius: 5rem;
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.8), inset 0 -5rem 0 rgba(0,0,0,.22), 0 2rem 0 #000; }
+.rd-key.rd-cream.pulse, .rd-key.rd-cream:active { box-shadow: inset 0 3rem 6rem rgba(0,0,0,.45), inset 0 -1rem 0 rgba(0,0,0,.2); filter: brightness(.88); }
+.rd-key.rd-recred { --key-a: #ef5a45; --key-b: #b22a1d; --key-ink: #fff3e6; text-shadow: 0 -1rem 0 rgba(0,0,0,.35); --lamp: #fff0c0;
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.45), inset 0 -5rem 0 rgba(0,0,0,.25), 0 2rem 0 #000; }
+.rd-key.rd-danger { --key-a: #5a2f28; --key-b: #371c18; --key-ink: #ffb9a6; }
+.rd-key.rd-go { --lamp: var(--rd-green); }
+.rd-key.rd-warn { --lamp: var(--rd-amber); }
+.rd-key.rd-recl { --lamp: var(--rd-red); }
+
+/* lit toggle keys: MUTE / SOLO / ARM / FX */
+.rd-key.rd-tog { --lit: var(--rd-orange); --lit-ink: #1c0e05; --lit-glow: rgba(232,100,42,.5); }
+.rd-key.rd-tog label, .rd-key.rd-tog .html .cap { font-size: 8rem; }
+.rd-key.rd-tog.on {
+    background: radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.34) 0, rgba(255,255,255,0) 55%, rgba(0,0,0,.26) 100%), var(--lit);
+    color: var(--lit-ink) !important; filter: none;
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.5), 0 0 10rem var(--lit-glow), 0 1rem 0 #000;
+}
+.rd-key.rd-mute { --lit: var(--rd-orange); }
+.rd-key.rd-solo { --lit: var(--rd-amber); --lit-glow: rgba(242,167,46,.5); }
+.rd-key.rd-arm { --lit: var(--rd-red); --lit-ink: #fff1e4; --lit-glow: rgba(224,58,43,.55); }
+.rd-key.rd-fx .dot { position: absolute; left: 6rem; top: 50%; width: 5rem; height: 5rem; margin-top: -2.5rem; border-radius: 50%; background: #10201e; box-shadow: inset 0 1rem 1rem #000; }
+.rd-key.rd-tog.rd-fx.on { background: linear-gradient(180deg, #3d4a47, #25302e); color: #8fe6da !important; box-shadow: inset 0 1rem 0 rgba(255,255,255,.16), inset 0 -2rem 0 rgba(0,0,0,.45), 0 1rem 0 #000; }
+.rd-key.rd-fx.on .dot { background: radial-gradient(circle at 35% 30%, #fff, var(--rd-teal) 50%); box-shadow: 0 0 6rem var(--rd-teal); }
+.rd-key.rd-arm label:before, .rd-key.rd-arm .html .cap:before { content: ""; display: inline-block; width: 6rem; height: 6rem; border-radius: 50%; background: currentColor; margin-right: 4rem; opacity: .9; }
+.rd-key.rd-big label { font-size: 11rem; letter-spacing: 2rem; }
+.rd-key .badge { position: absolute; right: 4rem; top: 3rem; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 9rem; letter-spacing: 0; opacity: .8; }
+
+/* ------------------------------------------------------------------ track list */
+
+.rd-list > inner { gap: 3rem !important; padding: 2rem 1rem; }
+.rd-list { background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.18)); border-radius: 3rem; box-shadow: inset 0 1rem 3rem rgba(0,0,0,.7); }
+
+.rd-row {
+    border-radius: 3rem; border: 1rem solid #0b0a09;
+    background: linear-gradient(180deg, #3b3834, #2a2825);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.1);
+    flex-shrink: 0;
+}
+.rd-row > inner { display: none; }
+.rd-row .html { position: absolute; inset: 0; display: flex; align-items: center; gap: 6rem; padding: 0 6rem 0 4rem; line-height: 1; text-align: left; pointer-events: none; }
+.rd-row .num {
+    width: 28rem; height: 26rem; border-radius: 3rem; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Michroma", sans-serif; font-size: 9rem; letter-spacing: 0; color: #141210;
+    background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,0) 58%, rgba(0,0,0,.26)), var(--rd-col, #8d8676);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.4), 0 1rem 0 #000;
+    opacity: .78;
+}
+.rd-row .tape {
+    flex: 1; min-width: 0; height: 24rem; padding: 0 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    display: block; line-height: 25rem;
+    font-family: "Permanent Marker", "Barlow Condensed", sans-serif; font-size: 13rem; letter-spacing: 0.3rem; color: var(--rd-tape-ink);
+    background: linear-gradient(180deg, #f6eed9, #e4dabf);
+    box-shadow: 0 1rem 2rem rgba(0,0,0,.6); border-radius: 1rem;
+    transform: rotate(-0.6deg); opacity: .8;
+}
+.rd-row:nth-child(even) .tape { transform: rotate(0.5deg); }
+.rd-row .leds { display: flex; flex-direction: column; gap: 3rem; flex-shrink: 0; }
+.rd-row .leds i { width: 7rem; height: 5rem; border-radius: 1.5rem; display: block; background: #151312; box-shadow: inset 0 1rem 1rem rgba(0,0,0,.8); position: relative; }
+.rd-row .leds i:after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.rd-row .leds .a:after { background: var(--rd-red); opacity: var(--rd-arm, 0); box-shadow: 0 0 5rem var(--rd-red); }
+.rd-row .leds .m:after { background: var(--rd-orange); opacity: var(--rd-mute, 0); }
+.rd-row .leds .s:after { background: var(--rd-amber); opacity: var(--rd-solo, 0); }
+.rd-row.on { background: linear-gradient(180deg, #5b4a35, #3d3226); border-color: #000; box-shadow: inset 0 0 0 1rem rgba(242,167,46,.75), 0 0 9rem rgba(242,167,46,.25); }
+.rd-row.on .tape { opacity: 1; background: linear-gradient(180deg, #fffbe9, #f1e7c9); }
+.rd-row.on .num { opacity: 1; }
+
+/* ------------------------------------------------------------------ displays */
+
+.rd-lcd { border-radius: 3rem; background: #0b0d0a; box-shadow: inset 0 2rem 5rem #000, 0 1rem 0 rgba(255,255,255,.08); border: 1rem solid #000; }
+.rd-lcd > inner { padding: 0; }
+.rd-lcd label { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 13rem; letter-spacing: 1rem; color: var(--rd-amber); text-shadow: 0 0 6rem rgba(242,167,46,.55); padding: 0 6rem; opacity: 1; text-transform: uppercase; }
+.rd-lcd.rd-green label { color: #a9e25a; text-shadow: 0 0 6rem rgba(134,196,64,.6); }
+.rd-lcd.rd-small label { font-size: 11rem; }
+
+.rd-counter { background: #170806; }
+.rd-counter label, .rd-counter > inner:before {
+    font-family: "DSEG7 Classic", monospace; font-weight: 700; font-size: 34rem; letter-spacing: 1rem; line-height: 1;
+}
+.rd-counter label { color: #ff4a2b; text-shadow: 0 0 9rem rgba(255,74,43,.75), 0 0 2rem rgba(255,160,120,.9); position: relative; z-index: 2; padding: 0; }
+.rd-counter > inner:before {
+    content: "88:88.888"; display: flex !important; align-items: center; justify-content: center; border: 0; opacity: 1;
+    color: rgba(255,74,43,.09); position: absolute; inset: 0; z-index: 1;
+}
+.rd-counter.rd-beat label, .rd-counter.rd-beat > inner:before { font-size: 15rem; }
+.rd-counter.rd-beat > inner:before { content: ""; }
+.rd-counter.rd-beat label { color: var(--rd-amber); text-shadow: 0 0 7rem rgba(242,167,46,.6); }
+.rd-cap { font-family: "Michroma", sans-serif; font-size: 6rem; letter-spacing: 1.5rem; color: var(--rd-ink-faint); text-transform: uppercase; }
+
+.rd-lamps .html { display: flex; align-items: center; justify-content: flex-end; gap: 10rem; height: 100%; line-height: 1; padding: 0 2rem; }
+.rd-lamps .l { display: flex; align-items: center; gap: 5rem; font-family: "Michroma", sans-serif; font-size: 6rem; letter-spacing: 1.3rem; color: var(--rd-ink-dim); }
+.rd-lamps .l i { width: 8rem; height: 8rem; border-radius: 50%; background: #1b1512; box-shadow: inset 0 1rem 2rem #000; position: relative; display: block; }
+.rd-lamps .l i:after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 45%); box-shadow: 0 0 7rem var(--c); opacity: var(--o, 0); }
+
+.rd-msg label { font-family: "Michroma", sans-serif; font-size: 6.5rem; letter-spacing: 1.4rem; color: var(--rd-amber); opacity: .9; }
+.rd-msg > inner:before, .rd-msg > inner:after { display: none !important; }
+
+/* ------------------------------------------------------------------ tape label you can write on (track name) */
+
+.rd-tapein { --color-text: #23201c; border-radius: 2rem; background: linear-gradient(180deg, #fffbe9, #eadfbf); box-shadow: 0 2rem 4rem rgba(0,0,0,.6); transform: rotate(-0.7deg); --color-fill: #b2451a; }
+.rd-tapein > inner:before, .rd-tapein > inner:after { display: none !important; }
+.rd-tapein, .rd-tapein input { font-family: "Permanent Marker", sans-serif; font-size: 17rem; letter-spacing: 0.3rem; color: var(--rd-tape-ink) !important; }
+.rd-selnum .html { height: 100%; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.rd-selnum .html b { width: 100%; height: 100%; border-radius: 3rem; display: flex; align-items: center; justify-content: center;
+    font-family: "Michroma", sans-serif; font-weight: 400; font-size: 14rem; letter-spacing: 0; color: #141210;
+    background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,0) 58%, rgba(0,0,0,.26)), var(--rd-col, #8d8676);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.4), 0 1rem 0 #000; }
+
+/* ------------------------------------------------------------------ interlocked push-button banks (switch widgets) */
+
+.rd-sw { --widget-padding: 0rem; }
+.rd-sw > inner { margin: 0 !important; gap: 3rem; }
+.rd-sw value {
+    border-radius: 3rem; border: 1rem solid #090808; padding: 2rem 3rem;
+    background: linear-gradient(180deg, #46423d, #2c2a27);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.15), inset 0 -2rem 0 rgba(0,0,0,.45);
+    font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 12rem; letter-spacing: 0.7rem; text-transform: uppercase;
+    color: var(--rd-ink); min-width: 0; min-height: 0;
+}
+.rd-sw value.on {
+    background: radial-gradient(ellipse at 50% 25%, #ffd27a 0, var(--rd-amber) 55%, #b9741a 100%);
+    color: #2a1703; box-shadow: inset 0 1rem 0 rgba(255,255,255,.55), 0 0 10rem rgba(242,167,46,.45);
+}
+.rd-sw.rd-teal value.on { background: radial-gradient(ellipse at 50% 25%, #8fe6da 0, var(--rd-teal) 55%, #17695f 100%); color: #03201c; box-shadow: inset 0 1rem 0 rgba(255,255,255,.5), 0 0 10rem rgba(47,165,150,.45); }
+.rd-sw.rd-mini value { font-family: "Michroma", sans-serif; font-weight: 400; font-size: 7rem; letter-spacing: 1.2rem; }
+.rd-ingrid > inner { grid-template-columns: repeat(var(--rd-cols, 4), minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: minmax(0, 50rem); align-content: start; height: 100%; }
+
+/* ------------------------------------------------------------------ send patch */
+
+.rd-pins > inner { display: grid !important; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: var(--rd-pinrow, 34rem); gap: 3rem !important; align-content: start; }
+.rd-pin {
+    width: auto !important; min-width: 0 !important; height: auto !important; min-height: 0 !important;
+    border-radius: 6rem; border: 1rem solid #060606;
+    background: radial-gradient(circle at 50% 50%, #0a0908 0, #0a0908 8.5rem, #4a4640 9.2rem, #2b2926 100%);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.14);
+    opacity: calc(1 - var(--rd-self, 0) * 0.75);
+}
+.rd-pin > inner { margin: 0; padding: 0; }
+.rd-pin > inner:before, .rd-pin > inner:after { display: none !important; }
+.rd-pin label { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 11rem; letter-spacing: 0; color: var(--rd-ink-dim); border: 0; }
+.rd-pin.on {
+    background: radial-gradient(circle at 50% 50%, #ffe9a8 0, var(--rd-amber) 7rem, #a15f10 9rem, #5a4526 9.8rem, #3b3226 100%);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.2), 0 0 9rem rgba(242,167,46,.5);
+}
+.rd-pin.on label { color: #3a1f02; }
+
+.rd-slot { opacity: calc(0.22 + var(--rd-on, 0) * 0.78); }
+.rd-slot > inner { gap: 1rem !important; }
+.rd-slotnum .html { font-family: "Michroma", sans-serif; font-size: 6rem; letter-spacing: 1.2rem; color: var(--rd-amber); line-height: 10rem; text-align: center; }
+.rd-slotname label { font-family: "Permanent Marker", sans-serif; font-size: 9.5rem; letter-spacing: 0; color: var(--rd-tape-ink); opacity: 1; padding: 0 2rem; text-overflow: clip; display: block; line-height: 17rem; }
+.rd-slotname { background: linear-gradient(180deg, #f6eed9, #e4dabf); border-radius: 1rem; box-shadow: 0 1rem 2rem rgba(0,0,0,.5); }
+.rd-slotname > inner:before, .rd-slotname > inner:after { display: none !important; }
+
+/* ------------------------------------------------------------------ mixer strips */
+
+.rd-strip {
+    border-radius: 3rem; border: 1rem solid #0a0909;
+    background: linear-gradient(180deg, #2f2c29 0, #242220 40%, #1d1c1a 100%);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.08), inset 0 0 0 calc(var(--rd-sel, 0) * 1rem) rgba(242,167,46,.8), 0 0 calc(var(--rd-sel, 0) * 10rem) rgba(242,167,46,.22);
+}
+.rd-strip > inner { padding: 4rem 4rem 3rem; gap: 4rem !important; opacity: calc(0.3 + var(--rd-on, 0) * 0.7); }
+.rd-strip.rd-master { background: linear-gradient(180deg, #3a2a20 0, #2a1f19 40%, #201814 100%); }
+.rd-strip.rd-master > inner { opacity: 1; }
+
+.rd-scribble { border-radius: 2rem; }
+.rd-scribble > inner { display: none; }
+.rd-scribble .html { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2rem; line-height: 1; pointer-events: none; }
+.rd-scribble .num {
+    height: 13rem; flex-shrink: 0; border-radius: 2rem; display: flex; align-items: center; justify-content: center;
+    font-family: "Michroma", sans-serif; font-size: 7.5rem; letter-spacing: 1rem; color: #141210;
+    background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,0) 58%, rgba(0,0,0,.26)), var(--rd-col, #8d8676);
+    box-shadow: inset 0 1rem 0 rgba(255,255,255,.4);
+}
+.rd-scribble .tape {
+    flex: 1; min-height: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; padding: 0 3rem;
+    font-family: "Permanent Marker", sans-serif; font-size: 10.5rem; letter-spacing: 0; line-height: 25rem; color: var(--rd-tape-ink); text-align: center;
+    background: linear-gradient(180deg, #f6eed9, #e4dabf); border-radius: 1rem; box-shadow: 0 1rem 2rem rgba(0,0,0,.5);
+}
+.rd-mastertag .html { height: 100%; display: flex; align-items: center; justify-content: center; font-family: "Michroma", sans-serif; font-size: 8rem; letter-spacing: 2rem; color: var(--rd-orange); line-height: 1; }
+
+.rd-cv { background: none !important; }
+.rd-cv > inner { background: none; }
+
+.rd-readout { background: #0b0d0a; border-radius: 2rem; box-shadow: inset 0 1rem 3rem #000; }
+.rd-readout > inner:before, .rd-readout > inner:after { display: none !important; }
+.rd-readout label { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 12rem; letter-spacing: 0.6rem; color: #a9e25a; text-shadow: 0 0 5rem rgba(134,196,64,.5); opacity: 1; padding: 0; }
+
+.rd-knobcap .html { font-family: "Michroma", sans-serif; font-size: 6rem; letter-spacing: 1.4rem; color: var(--rd-ink-faint); line-height: 9rem; text-align: center; }
+
+/* small helpers */
+.rd-gap > inner { gap: 4rem !important; }
+.rd-nogap > inner { gap: 0 !important; }
+.rd-dimoff { opacity: calc(0.35 + var(--rd-on, 0) * 0.65); }
