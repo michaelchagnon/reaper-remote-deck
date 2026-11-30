@@ -1,0 +1,27 @@
+name: Launcher check (Windows)
+
+# Runs "Start RD-8.bat" on a clean Windows machine against a stand-in for Open Stage Control
+# and checks that it is found in the usual places and started with the right arguments.
+
+on:
+  push:
+    paths:
+      - 'Scripts/RD-8/Start RD-8.bat'
+      - 'dev/test/launcher-check.ps1'
+      - '.github/workflows/launcher-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the repository
+        shell: cmd
+        run: git clone --depth 1 "https://github.com/%GITHUB_REPOSITORY%.git" repo
+      - name: Check that Start RD-8.bat finds and starts Open Stage Control
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File repo\dev\test\launcher-check.ps1
