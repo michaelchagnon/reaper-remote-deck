@@ -1,0 +1,3204 @@
+{
+ "createdWith": "Open Stage Control",
+ "version": "1.31.2",
+ "type": "session",
+ "content": {
+  "type": "root",
+  "id": "root",
+  "layout": "horizontal",
+  "padding": 0,
+  "innerPadding": false,
+  "scroll": false,
+  "colorBg": "transparent",
+  "css": "class: rd-root;",
+  "onPreload": "// RD-8 drawing routines. This runs once (root widget, onPreload) and is shared by every canvas widget\n// through globals.rd, so the session file stays small and the look lives in one place.\nglobals.rd = (function () {\n\n    var INK = '#e9dfc7', INK_DIM = '#8f8775', ORANGE = '#e8642a', AMBER = '#f2a72e', RED = '#e03a2b', GREEN = '#86c440'\n\n    function clamp(v) { v = +v; return v !== v ? 0 : v < 0 ? 0 : v > 1 ? 1 : v }\n\n    function rr(ctx, x, y, w, h, r) {\n        ctx.beginPath()\n        ctx.moveTo(x + r, y)\n        ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r)\n        ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r)\n        ctx.closePath()\n    }\n\n    // fader scale: [dB, position] pairs. REAPER's real table arrives from the bridge; this is the fallback.\n    var DEF = [[-150, 0], [-60, 0.127], [-48, 0.18], [-36, 0.254], [-24, 0.359], [-18, 0.427], [-12, 0.507], [-6, 0.603], [0, 0.716], [6, 0.851], [12, 1]]\n    var scaleRaw = null, scale = null\n    function getScale(raw) {\n        if (raw !== scaleRaw) {\n            scaleRaw = raw\n            try { var s = typeof raw === 'string' ? JSON.parse(raw) : raw; scale = (s && s.length > 2) ? s : null } catch (e) { scale = null }\n        }\n        return scale || DEF\n    }\n    function posOf(sc, db) { for (var i = 0; i < sc.length; i++) if (sc[i][0] === db) return sc[i][1]; return null }\n\n    function geom(h) {\n        var capH = Math.max(26, Math.min(44, h * 0.2)), pad = 6\n        var top = pad + capH / 2, bot = h - pad - capH / 2\n        return { capH: capH, top: top, bot: bot, travel: Math.max(20, bot - top) }\n    }\n\n    // ------------------------------------------------------------------ fader\n\n    function fader(ctx, w, h, v, color, raw, wide) {\n        v = clamp(v)\n        var g = geom(h), sc = getScale(raw)\n        var u = Math.max(0.6, Math.min(1.8, w / (wide ? 76 : 50)))      // drawing unit: 1 at the design size\n        var capW = Math.max(16, Math.min((wide ? 44 : 30) * u, w * 0.52))\n        var cx = Math.round(w - capW / 2 - 2)\n        var left = cx - capW / 2\n\n        // slot\n        ctx.fillStyle = '#060606'\n        rr(ctx, cx - 2.5 * u, g.top - 5, 5 * u, g.travel + 10, 2.5 * u); ctx.fill()\n        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1\n        ctx.beginPath(); ctx.moveTo(cx + 3 * u, g.top - 4); ctx.lineTo(cx + 3 * u, g.bot + 4); ctx.stroke()\n\n        // scale\n        var marks = [12, 6, 0, -6, -12, -24, -48], i, p, y\n        var labels = left >= w * 0.4\n        ctx.textAlign = 'right'; ctx.textBaseline = 'middle'\n        ctx.font = '600 ' + Math.max(6.5, 8.5 * u) + 'px \"Barlow Condensed\", sans-serif'\n        for (i = 0; i < marks.length; i++) {\n            p = posOf(sc, marks[i]); if (p === null) continue\n            y = Math.round(g.bot - p * g.travel) + 0.5\n            ctx.strokeStyle = marks[i] === 0 ? ORANGE : INK_DIM\n            ctx.lineWidth = marks[i] === 0 ? 2 : 1\n            ctx.beginPath(); ctx.moveTo(left - 3 * u, y); ctx.lineTo(left - (marks[i] === 0 ? 10 : 7) * u, y); ctx.stroke()\n            if (labels) {\n                ctx.fillStyle = marks[i] === 0 ? ORANGE : INK_DIM\n                ctx.fillText(String(Math.abs(marks[i])), left - 12 * u, y)\n            }\n        }\n        y = Math.round(g.bot) + 0.5\n        ctx.strokeStyle = INK_DIM; ctx.lineWidth = 1\n        ctx.beginPath(); ctx.moveTo(left - 3 * u, y); ctx.lineTo(left - 7 * u, y); ctx.stroke()\n\n        // cap\n        var cy = g.bot - v * g.travel, x = cx - capW / 2, ch = g.capH\n        ctx.fillStyle = 'rgba(0,0,0,0.5)'\n        rr(ctx, x + 1, cy - ch / 2 + 4, capW, ch, 3); ctx.fill()\n        var gr = ctx.createLinearGradient(0, cy - ch / 2, 0, cy + ch / 2)\n        gr.addColorStop(0, '#6a655d'); gr.addColorStop(0.08, '#4a4640'); gr.addColorStop(0.46, '#23211f')\n        gr.addColorStop(0.54, '#1a1917'); gr.addColorStop(0.92, '#3d3a35'); gr.addColorStop(1, '#15140f')\n        ctx.fillStyle = gr\n        rr(ctx, x, cy - ch / 2, capW, ch, 3); ctx.fill()\n        ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke()\n        ctx.strokeStyle = 'rgba(255,255,255,0.13)'\n        for (i = 1; i <= 3; i++) {\n            ctx.beginPath(); ctx.moveTo(x + 3, Math.round(cy - i * ch * 0.11 - 2) + 0.5); ctx.lineTo(x + capW - 3, Math.round(cy - i * ch * 0.11 - 2) + 0.5); ctx.stroke()\n            ctx.beginPath(); ctx.moveTo(x + 3, Math.round(cy + i * ch * 0.11 + 2) + 0.5); ctx.lineTo(x + capW - 3, Math.round(cy + i * ch * 0.11 + 2) + 0.5); ctx.stroke()\n        }\n        ctx.fillStyle = color || INK\n        ctx.fillRect(x + 1, cy - 1.5, capW - 2, 3)\n        ctx.fillStyle = 'rgba(255,255,255,0.35)'\n        ctx.fillRect(x + 1, cy - 1.5, capW - 2, 1)\n    }\n\n    function faderTravel(h) { return geom(h).travel }\n\n    // ------------------------------------------------------------------ LED ladder beside each fader\n\n    function meter(ctx, w, h, v, raw) {\n        v = clamp(v)\n        var g = geom(h), sc = getScale(raw)\n        var p0 = posOf(sc, 0), p6 = posOf(sc, -6)\n        if (p0 === null) p0 = 0.716\n        if (p6 === null) p6 = 0.603\n        var n = Math.max(8, Math.floor(g.travel / 7)), gap = 1.5\n        var sh = (g.travel - gap * (n - 1)) / n\n        ctx.fillStyle = '#060606'\n        rr(ctx, 0, g.top - 3, w, g.travel + 6, 2); ctx.fill()\n        for (var i = 0; i < n; i++) {\n            var mid = (i + 0.5) / n, y = g.bot - (i + 1) * sh - i * gap\n            var on = v > 0.004 && v >= (i + 0.3) / n\n            ctx.fillStyle = mid >= p0 ? RED : mid >= p6 ? AMBER : GREEN\n            ctx.globalAlpha = on ? 1 : 0.13\n            ctx.fillRect(2, y, w - 4, sh)\n        }\n        ctx.globalAlpha = 1\n    }\n\n    // ------------------------------------------------------------------ rotary knob\n\n    function knob(ctx, w, h, v, color, center) {\n        v = clamp(v)\n        var r = Math.min(w, h) / 2 - 5, cx = w / 2, cy = h / 2, i, a\n        ctx.lineCap = 'butt'\n        for (i = 0; i <= 10; i++) {\n            a = (135 + i * 27) * Math.PI / 180\n            ctx.strokeStyle = (center && i === 5) ? ORANGE : INK_DIM\n            ctx.lineWidth = (i % 5 === 0) ? 1.6 : 1\n            ctx.beginPath()\n            ctx.moveTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1))\n            ctx.lineTo(cx + Math.cos(a) * (r + 4), cy + Math.sin(a) * (r + 4))\n            ctx.stroke()\n        }\n        var gr = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r)\n        gr.addColorStop(0, '#4b4741'); gr.addColorStop(1, '#141312')\n        ctx.fillStyle = gr\n        ctx.beginPath(); ctx.arc(cx, cy, r * 0.93, 0, Math.PI * 2); ctx.fill()\n        ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke()\n        gr = ctx.createLinearGradient(0, cy - r * 0.66, 0, cy + r * 0.66)\n        gr.addColorStop(0, '#77716a'); gr.addColorStop(0.5, '#3a3733'); gr.addColorStop(1, '#22201d')\n        ctx.fillStyle = gr\n        ctx.beginPath(); ctx.arc(cx, cy, r * 0.64, 0, Math.PI * 2); ctx.fill()\n        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.stroke()\n        a = (135 + v * 270) * Math.PI / 180\n        ctx.strokeStyle = color || INK; ctx.lineWidth = Math.max(2, r * 0.13); ctx.lineCap = 'round'\n        ctx.beginPath()\n        ctx.moveTo(cx + Math.cos(a) * r * 0.22, cy + Math.sin(a) * r * 0.22)\n        ctx.lineTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86)\n        ctx.stroke()\n        ctx.lineCap = 'butt'\n    }\n\n    // ------------------------------------------------------------------ needle meter\n\n    var VU_MARKS = [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3]\n    function defl(db) { return Math.pow(10, db / 20) / Math.pow(10, 3 / 20) }\n\n    function vu(ctx, w, h, target, st, tag) {\n        target = +target || 0\n        if (target < 0) target = 0; if (target > 1.06) target = 1.06\n        var s = st.s || 0\n        s += (target - s) * (target > s ? 0.38 : 0.1)\n        if (s < 0.0005) s = 0\n        st.s = s\n        var now = Date.now()\n        if (target > defl(0)) st.pk = now\n\n        // face\n        var gr = ctx.createLinearGradient(0, 0, 0, h)\n        gr.addColorStop(0, '#f8efcf'); gr.addColorStop(1, '#e3cf93')\n        ctx.fillStyle = gr\n        rr(ctx, 0, 0, w, h, 4); ctx.fill()\n        gr = ctx.createRadialGradient(w / 2, h * 1.05, h * 0.1, w / 2, h * 1.05, h * 1.05)\n        gr.addColorStop(0, 'rgba(255,214,120,0.75)'); gr.addColorStop(1, 'rgba(255,214,120,0)')\n        ctx.fillStyle = gr\n        rr(ctx, 0, 0, w, h, 4); ctx.fill()\n\n        var m = Math.min(w, h), SW = 0.6, R = Math.min(h * 1.05, (w / 2 - m * 0.2) / Math.sin(SW)), px = w / 2, py = h * 0.29 + R\n        function ang(d) { return -Math.PI / 2 - SW + 2 * SW * d }\n        var d0 = defl(0), i, a, d\n\n        // arcs\n        ctx.lineWidth = 1.4; ctx.strokeStyle = '#1c1915'\n        ctx.beginPath(); ctx.arc(px, py, R, ang(defl(-20)), ang(d0)); ctx.stroke()\n        ctx.lineWidth = Math.max(3, h * 0.04); ctx.strokeStyle = '#c8261a'\n        ctx.beginPath(); ctx.arc(px, py, R - ctx.lineWidth / 2 + 0.7, ang(d0), ang(1)); ctx.stroke()\n\n        // ticks and numbers\n        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'\n        ctx.font = '600 ' + Math.max(8, m * 0.088) + 'px \"Barlow Condensed\", sans-serif'\n        for (i = 0; i < VU_MARKS.length; i++) {\n            d = defl(VU_MARKS[i]); a = ang(d)\n            var red = VU_MARKS[i] > 0, len = m * 0.07\n            ctx.strokeStyle = red ? '#c8261a' : '#1c1915'; ctx.lineWidth = 1.3\n            ctx.beginPath()\n            ctx.moveTo(px + Math.cos(a) * R, py + Math.sin(a) * R)\n            ctx.lineTo(px + Math.cos(a) * (R + len), py + Math.sin(a) * (R + len))\n            ctx.stroke()\n            ctx.fillStyle = red ? '#c8261a' : '#1c1915'\n            ctx.fillText(String(Math.abs(VU_MARKS[i])), px + Math.cos(a) * (R + len + m * 0.07), py + Math.sin(a) * (R + len + m * 0.07))\n        }\n        ctx.fillStyle = '#1c1915'\n        ctx.font = '400 ' + Math.max(9, h * 0.1) + 'px \"Michroma\", sans-serif'\n        ctx.fillText('VU', px, h * 0.47)\n        ctx.font = '400 ' + Math.max(6, h * 0.055) + 'px \"Michroma\", sans-serif'\n        ctx.fillStyle = '#6d6146'\n        ctx.fillText(tag || '', px, h * 0.585)\n\n        // peak lamp\n        var lit = st.pk && now - st.pk < 900\n        ctx.fillStyle = lit ? '#ff3a22' : '#6b2a20'\n        ctx.beginPath(); ctx.arc(w - 13, h * 0.72, 3.4, 0, Math.PI * 2); ctx.fill()\n        if (lit) { ctx.fillStyle = 'rgba(255,58,34,0.3)'; ctx.beginPath(); ctx.arc(w - 13, h * 0.72, 7, 0, Math.PI * 2); ctx.fill() }\n\n        // needle\n        a = ang(Math.min(1.04, s))\n        var tip = R + m * 0.1\n        ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 2.4\n        ctx.beginPath(); ctx.moveTo(px + 2, py + 2); ctx.lineTo(px + Math.cos(a) * tip + 2, py + Math.sin(a) * tip + 2); ctx.stroke()\n        ctx.strokeStyle = '#161310'; ctx.lineWidth = 1.5\n        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * tip, py + Math.sin(a) * tip); ctx.stroke()\n        ctx.fillStyle = '#1d1a16'\n        ctx.beginPath(); ctx.arc(px, py, m * 0.045, 0, Math.PI * 2); ctx.fill()\n\n        // pivot cover and bezel\n        gr = ctx.createLinearGradient(0, h * 0.82, 0, h)\n        gr.addColorStop(0, '#2a2622'); gr.addColorStop(1, '#141210')\n        ctx.fillStyle = gr\n        ctx.beginPath(); ctx.moveTo(0, h * 0.84); ctx.lineTo(w, h * 0.84); ctx.lineTo(w, h - 4); ctx.arcTo(w, h, w - 4, h, 4); ctx.lineTo(4, h); ctx.arcTo(0, h, 0, h - 4, 4); ctx.closePath(); ctx.fill()\n        ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 2\n        rr(ctx, 1, 1, w - 2, h - 2, 4); ctx.stroke()\n    }\n\n    return { fader: fader, faderTravel: faderTravel, meter: meter, knob: knob, vu: vu, clamp: clamp }\n})()\n",
+  "widgets": [
+   {
+    "type": "panel",
+    "id": "rd_left",
+    "layout": "vertical",
+    "padding": 0,
+    "innerPadding": false,
+    "scroll": false,
+    "alphaStroke": 0,
+    "lineWidth": 0,
+    "colorBg": "transparent",
+    "css": "class: rd-plate;",
+    "widgets": [
+     {
+      "type": "html",
+      "id": "rd_brand_l",
+      "height": 34,
+      "interaction": false,
+      "css": "class: rd-raw;\nclass: rd-brand;",
+      "html": "<span class=\"logo\">RD<b>-</b>8</span><span class=\"sub\">8-track<br>remote deck</span>"
+     },
+     {
+      "type": "html",
+      "id": "rd_t1",
+      "height": 16,
+      "html": "<div class=\"rd-title\">Tracks <b>OSC{/rd/count, 0, false}</b></div>",
+      "css": "class: rd-raw;\nclass: rd-titlebar;",
+      "interaction": false
+     },
+     {
+      "type": "panel",
+      "id": "rd_list",
+      "layout": "vertical",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": true,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "class: rd-list;",
+      "widgets": [
+       {
+        "type": "button",
+        "id": "rd_trk_1",
+        "address": "/rd/trk/1/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/1/on, 0, false}",
+        "html": "<span class=\"num\">01</span><span class=\"tape\">OSC{/rd/trk/1/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/1/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/1/arm, 0, false};\n--rd-mute: OSC{/rd/trk/1/mute, 0, false};\n--rd-solo: OSC{/rd/trk/1/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_2",
+        "address": "/rd/trk/2/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/2/on, 0, false}",
+        "html": "<span class=\"num\">02</span><span class=\"tape\">OSC{/rd/trk/2/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/2/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/2/arm, 0, false};\n--rd-mute: OSC{/rd/trk/2/mute, 0, false};\n--rd-solo: OSC{/rd/trk/2/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_3",
+        "address": "/rd/trk/3/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/3/on, 0, false}",
+        "html": "<span class=\"num\">03</span><span class=\"tape\">OSC{/rd/trk/3/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/3/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/3/arm, 0, false};\n--rd-mute: OSC{/rd/trk/3/mute, 0, false};\n--rd-solo: OSC{/rd/trk/3/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_4",
+        "address": "/rd/trk/4/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/4/on, 0, false}",
+        "html": "<span class=\"num\">04</span><span class=\"tape\">OSC{/rd/trk/4/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/4/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/4/arm, 0, false};\n--rd-mute: OSC{/rd/trk/4/mute, 0, false};\n--rd-solo: OSC{/rd/trk/4/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_5",
+        "address": "/rd/trk/5/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/5/on, 0, false}",
+        "html": "<span class=\"num\">05</span><span class=\"tape\">OSC{/rd/trk/5/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/5/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/5/arm, 0, false};\n--rd-mute: OSC{/rd/trk/5/mute, 0, false};\n--rd-solo: OSC{/rd/trk/5/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_6",
+        "address": "/rd/trk/6/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/6/on, 0, false}",
+        "html": "<span class=\"num\">06</span><span class=\"tape\">OSC{/rd/trk/6/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/6/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/6/arm, 0, false};\n--rd-mute: OSC{/rd/trk/6/mute, 0, false};\n--rd-solo: OSC{/rd/trk/6/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_7",
+        "address": "/rd/trk/7/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/7/on, 0, false}",
+        "html": "<span class=\"num\">07</span><span class=\"tape\">OSC{/rd/trk/7/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/7/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/7/arm, 0, false};\n--rd-mute: OSC{/rd/trk/7/mute, 0, false};\n--rd-solo: OSC{/rd/trk/7/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_8",
+        "address": "/rd/trk/8/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/8/on, 0, false}",
+        "html": "<span class=\"num\">08</span><span class=\"tape\">OSC{/rd/trk/8/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/8/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/8/arm, 0, false};\n--rd-mute: OSC{/rd/trk/8/mute, 0, false};\n--rd-solo: OSC{/rd/trk/8/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_9",
+        "address": "/rd/trk/9/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/9/on, 0, false}",
+        "html": "<span class=\"num\">09</span><span class=\"tape\">OSC{/rd/trk/9/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/9/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/9/arm, 0, false};\n--rd-mute: OSC{/rd/trk/9/mute, 0, false};\n--rd-solo: OSC{/rd/trk/9/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_10",
+        "address": "/rd/trk/10/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/10/on, 0, false}",
+        "html": "<span class=\"num\">10</span><span class=\"tape\">OSC{/rd/trk/10/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/10/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/10/arm, 0, false};\n--rd-mute: OSC{/rd/trk/10/mute, 0, false};\n--rd-solo: OSC{/rd/trk/10/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_11",
+        "address": "/rd/trk/11/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/11/on, 0, false}",
+        "html": "<span class=\"num\">11</span><span class=\"tape\">OSC{/rd/trk/11/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/11/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/11/arm, 0, false};\n--rd-mute: OSC{/rd/trk/11/mute, 0, false};\n--rd-solo: OSC{/rd/trk/11/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_12",
+        "address": "/rd/trk/12/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/12/on, 0, false}",
+        "html": "<span class=\"num\">12</span><span class=\"tape\">OSC{/rd/trk/12/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/12/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/12/arm, 0, false};\n--rd-mute: OSC{/rd/trk/12/mute, 0, false};\n--rd-solo: OSC{/rd/trk/12/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_13",
+        "address": "/rd/trk/13/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/13/on, 0, false}",
+        "html": "<span class=\"num\">13</span><span class=\"tape\">OSC{/rd/trk/13/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/13/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/13/arm, 0, false};\n--rd-mute: OSC{/rd/trk/13/mute, 0, false};\n--rd-solo: OSC{/rd/trk/13/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_14",
+        "address": "/rd/trk/14/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/14/on, 0, false}",
+        "html": "<span class=\"num\">14</span><span class=\"tape\">OSC{/rd/trk/14/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/14/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/14/arm, 0, false};\n--rd-mute: OSC{/rd/trk/14/mute, 0, false};\n--rd-solo: OSC{/rd/trk/14/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_15",
+        "address": "/rd/trk/15/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/15/on, 0, false}",
+        "html": "<span class=\"num\">15</span><span class=\"tape\">OSC{/rd/trk/15/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/15/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/15/arm, 0, false};\n--rd-mute: OSC{/rd/trk/15/mute, 0, false};\n--rd-solo: OSC{/rd/trk/15/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_16",
+        "address": "/rd/trk/16/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/16/on, 0, false}",
+        "html": "<span class=\"num\">16</span><span class=\"tape\">OSC{/rd/trk/16/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/16/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/16/arm, 0, false};\n--rd-mute: OSC{/rd/trk/16/mute, 0, false};\n--rd-solo: OSC{/rd/trk/16/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_17",
+        "address": "/rd/trk/17/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/17/on, 0, false}",
+        "html": "<span class=\"num\">17</span><span class=\"tape\">OSC{/rd/trk/17/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/17/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/17/arm, 0, false};\n--rd-mute: OSC{/rd/trk/17/mute, 0, false};\n--rd-solo: OSC{/rd/trk/17/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_18",
+        "address": "/rd/trk/18/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/18/on, 0, false}",
+        "html": "<span class=\"num\">18</span><span class=\"tape\">OSC{/rd/trk/18/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/18/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/18/arm, 0, false};\n--rd-mute: OSC{/rd/trk/18/mute, 0, false};\n--rd-solo: OSC{/rd/trk/18/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_19",
+        "address": "/rd/trk/19/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/19/on, 0, false}",
+        "html": "<span class=\"num\">19</span><span class=\"tape\">OSC{/rd/trk/19/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/19/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/19/arm, 0, false};\n--rd-mute: OSC{/rd/trk/19/mute, 0, false};\n--rd-solo: OSC{/rd/trk/19/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_20",
+        "address": "/rd/trk/20/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/20/on, 0, false}",
+        "html": "<span class=\"num\">20</span><span class=\"tape\">OSC{/rd/trk/20/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/20/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/20/arm, 0, false};\n--rd-mute: OSC{/rd/trk/20/mute, 0, false};\n--rd-solo: OSC{/rd/trk/20/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_21",
+        "address": "/rd/trk/21/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/21/on, 0, false}",
+        "html": "<span class=\"num\">21</span><span class=\"tape\">OSC{/rd/trk/21/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/21/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/21/arm, 0, false};\n--rd-mute: OSC{/rd/trk/21/mute, 0, false};\n--rd-solo: OSC{/rd/trk/21/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_22",
+        "address": "/rd/trk/22/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/22/on, 0, false}",
+        "html": "<span class=\"num\">22</span><span class=\"tape\">OSC{/rd/trk/22/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/22/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/22/arm, 0, false};\n--rd-mute: OSC{/rd/trk/22/mute, 0, false};\n--rd-solo: OSC{/rd/trk/22/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_23",
+        "address": "/rd/trk/23/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/23/on, 0, false}",
+        "html": "<span class=\"num\">23</span><span class=\"tape\">OSC{/rd/trk/23/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/23/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/23/arm, 0, false};\n--rd-mute: OSC{/rd/trk/23/mute, 0, false};\n--rd-solo: OSC{/rd/trk/23/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_24",
+        "address": "/rd/trk/24/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/24/on, 0, false}",
+        "html": "<span class=\"num\">24</span><span class=\"tape\">OSC{/rd/trk/24/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/24/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/24/arm, 0, false};\n--rd-mute: OSC{/rd/trk/24/mute, 0, false};\n--rd-solo: OSC{/rd/trk/24/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_25",
+        "address": "/rd/trk/25/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/25/on, 0, false}",
+        "html": "<span class=\"num\">25</span><span class=\"tape\">OSC{/rd/trk/25/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/25/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/25/arm, 0, false};\n--rd-mute: OSC{/rd/trk/25/mute, 0, false};\n--rd-solo: OSC{/rd/trk/25/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_26",
+        "address": "/rd/trk/26/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/26/on, 0, false}",
+        "html": "<span class=\"num\">26</span><span class=\"tape\">OSC{/rd/trk/26/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/26/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/26/arm, 0, false};\n--rd-mute: OSC{/rd/trk/26/mute, 0, false};\n--rd-solo: OSC{/rd/trk/26/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_27",
+        "address": "/rd/trk/27/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/27/on, 0, false}",
+        "html": "<span class=\"num\">27</span><span class=\"tape\">OSC{/rd/trk/27/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/27/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/27/arm, 0, false};\n--rd-mute: OSC{/rd/trk/27/mute, 0, false};\n--rd-solo: OSC{/rd/trk/27/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_28",
+        "address": "/rd/trk/28/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/28/on, 0, false}",
+        "html": "<span class=\"num\">28</span><span class=\"tape\">OSC{/rd/trk/28/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/28/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/28/arm, 0, false};\n--rd-mute: OSC{/rd/trk/28/mute, 0, false};\n--rd-solo: OSC{/rd/trk/28/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_29",
+        "address": "/rd/trk/29/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/29/on, 0, false}",
+        "html": "<span class=\"num\">29</span><span class=\"tape\">OSC{/rd/trk/29/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/29/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/29/arm, 0, false};\n--rd-mute: OSC{/rd/trk/29/mute, 0, false};\n--rd-solo: OSC{/rd/trk/29/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_30",
+        "address": "/rd/trk/30/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/30/on, 0, false}",
+        "html": "<span class=\"num\">30</span><span class=\"tape\">OSC{/rd/trk/30/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/30/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/30/arm, 0, false};\n--rd-mute: OSC{/rd/trk/30/mute, 0, false};\n--rd-solo: OSC{/rd/trk/30/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_31",
+        "address": "/rd/trk/31/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/31/on, 0, false}",
+        "html": "<span class=\"num\">31</span><span class=\"tape\">OSC{/rd/trk/31/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/31/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/31/arm, 0, false};\n--rd-mute: OSC{/rd/trk/31/mute, 0, false};\n--rd-solo: OSC{/rd/trk/31/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       },
+       {
+        "type": "button",
+        "id": "rd_trk_32",
+        "address": "/rd/trk/32/sel",
+        "mode": "toggle",
+        "label": false,
+        "height": 38,
+        "visible": "OSC{/rd/trk/32/on, 0, false}",
+        "html": "<span class=\"num\">32</span><span class=\"tape\">OSC{/rd/trk/32/name, , false}</span><span class=\"leds\"><i class=\"a\"></i><i class=\"m\"></i><i class=\"s\"></i></span>",
+        "css": "class: rd-row;\n--rd-col: OSC{/rd/trk/32/col, #8d8676, false};\n--rd-arm: OSC{/rd/trk/32/arm, 0, false};\n--rd-mute: OSC{/rd/trk/32/mute, 0, false};\n--rd-solo: OSC{/rd/trk/32/solo, 0, false};",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       }
+      ],
+      "expand": true
+     },
+     {
+      "type": "panel",
+      "id": "rd_trkbtns",
+      "layout": "horizontal",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": false,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "class: rd-gap;",
+      "widgets": [
+       {
+        "type": "button",
+        "id": "rd_new",
+        "address": "/rd/act",
+        "preArgs": "new",
+        "mode": "tap",
+        "label": false,
+        "html": "<i class=\"fa fa-fw fa-plus\"></i><span class=\"cap\">New track</span>",
+        "css": "class: rd-key;\nclass: rd-cream;",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true,
+        "expand": true
+       },
+       {
+        "type": "button",
+        "id": "rd_del",
+        "address": "/rd/act",
+        "preArgs": "del",
+        "mode": "tap",
+        "doubleTap": true,
+        "label": false,
+        "width": 78,
+        "html": "<i class=\"fa fa-fw fa-trash\"></i><span class=\"cap\">Delete</span><span class=\"cap tiny\">double-tap</span>",
+        "css": "class: rd-key;\nclass: rd-danger;",
+        "target": "127.0.0.1:65501",
+        "ignoreDefaults": true
+       }
+      ],
+      "height": 50
+     },
+     {
+      "type": "html",
+      "id": "rd_t2",
+      "height": 16,
+      "html": "<div class=\"rd-title\">Arm mode</div>",
+      "css": "class: rd-raw;\nclass: rd-titlebar;",
+      "interaction": false
+     },
+     {
+      "type": "switch",
+      "id": "rd_armmode",
+      "address": "/rd/armmode",
+      "layout": "horizontal",
+      "height": 28,
+      "default": 1,
+      "values": {
+       "Single": 1,
+       "Multi": 0
+      },
+      "css": "class: rd-sw;\nclass: rd-mini;",
+      "target": "127.0.0.1:65501",
+      "ignoreDefaults": true
+     }
+    ],
+    "width": 204
+   },
+   {
+    "type": "panel",
+    "id": "rd_centre",
+    "layout": "vertical",
+    "padding": 0,
+    "innerPadding": false,
+    "scroll": false,
+    "alphaStroke": 0,
+    "lineWidth": 0,
+    "colorBg": "transparent",
+    "css": "",
+    "widgets": [
+     {
+      "type": "panel",
+      "id": "rd_bay",
+      "layout": "horizontal",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": false,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "",
+      "widgets": [
+       {
+        "type": "panel",
+        "id": "rd_selpanel",
+        "layout": "vertical",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-plate;",
+        "widgets": [
+         {
+          "type": "html",
+          "id": "rd_t3",
+          "height": 16,
+          "html": "<div class=\"rd-title\">Selected track</div>",
+          "css": "class: rd-raw;\nclass: rd-titlebar;",
+          "interaction": false
+         },
+         {
+          "type": "panel",
+          "id": "rd_selrow",
+          "layout": "horizontal",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-gap;",
+          "widgets": [
+           {
+            "type": "html",
+            "id": "rd_selnum",
+            "width": 40,
+            "interaction": false,
+            "html": "<b>OSC{/rd/sel/num, --, false}</b>",
+            "css": "class: rd-raw;\nclass: rd-selnum;\n--rd-col: OSC{/rd/sel/col, #5b564d, false};"
+           },
+           {
+            "type": "input",
+            "id": "rd_selname",
+            "address": "/rd/sel/name",
+            "expand": true,
+            "css": "class: rd-tapein;",
+            "maxLength": 60,
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           }
+          ],
+          "height": 40
+         },
+         {
+          "type": "text",
+          "id": "rd_selins",
+          "address": "/rd/sel/ins",
+          "height": 24,
+          "value": "",
+          "css": "class: rd-lcd;\nclass: rd-small;"
+         },
+         {
+          "type": "button",
+          "id": "rd_selarm",
+          "address": "/rd/sel/arm",
+          "mode": "toggle",
+          "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;\nclass: rd-big;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true,
+          "label": "REC ARM",
+          "expand": true
+         },
+         {
+          "type": "html",
+          "id": "rd_t4",
+          "height": 16,
+          "html": "<div class=\"rd-title\">Monitor</div>",
+          "css": "class: rd-raw;\nclass: rd-titlebar;",
+          "interaction": false
+         },
+         {
+          "type": "switch",
+          "id": "rd_selmon",
+          "address": "/rd/sel/mon",
+          "layout": "horizontal",
+          "height": 30,
+          "default": 0,
+          "values": {
+           "Off": 0,
+           "On": 1,
+           "Auto": 2
+          },
+          "css": "class: rd-sw;\nclass: rd-mini;\nclass: rd-teal;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "panel",
+          "id": "rd_selfx",
+          "layout": "horizontal",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-gap;",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_selfxon",
+            "address": "/rd/sel/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "FX ON",
+            "expand": true
+           },
+           {
+            "type": "button",
+            "id": "rd_selfxshow",
+            "address": "/rd/sel/fxshow",
+            "mode": "tap",
+            "label": "Show FX",
+            "expand": true,
+            "css": "class: rd-key;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           }
+          ],
+          "height": 32
+         }
+        ],
+        "width": 172
+       },
+       {
+        "type": "panel",
+        "id": "rd_inpanel",
+        "layout": "vertical",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-plate;",
+        "widgets": [
+         {
+          "type": "html",
+          "id": "rd_t5",
+          "height": 16,
+          "html": "<div class=\"rd-title\">Input select</div>",
+          "css": "class: rd-raw;\nclass: rd-titlebar;",
+          "interaction": false
+         },
+         {
+          "type": "switch",
+          "id": "rd_in_bank",
+          "address": "/rd/input/bank",
+          "layout": "horizontal",
+          "height": 28,
+          "default": 0,
+          "values": {
+           "Mono": 0,
+           "Stereo": 1,
+           "MIDI": 2
+          },
+          "css": "class: rd-sw;\nclass: rd-mini;\nclass: rd-teal;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "switch",
+          "id": "rd_in_grid",
+          "address": "/rd/input",
+          "layout": "grid",
+          "gridTemplate": 4,
+          "expand": true,
+          "values": "JS{\nvar cat = OSC{/rd/input/catalog, 0, false};\nvar b = @{rd_in_bank} || 0;\nif (typeof cat === 'string') { try { cat = JSON.parse(cat) } catch (e) { cat = 0 } }\nif (!cat || !cat[b] || !cat[b].labels) return {labels: ['OFF'], values: [-1]};\nreturn {labels: cat[b].labels, values: cat[b].values};\n}",
+          "css": "class: rd-sw;\nclass: rd-ingrid;\n--rd-cols: #{(function(){\nvar cat = OSC{/rd/input/catalog, 0, false};\nvar b = @{rd_in_bank} || 0;\nif (typeof cat === 'string') { try { cat = JSON.parse(cat) } catch (e) { cat = 0 } }\nvar n = (cat && cat[b] && cat[b].labels) ? cat[b].labels.length : 1;\nif (b == 2) return n <= 6 ? 2 : 3;\nreturn n <= 9 ? 3 : n <= 20 ? 4 : n <= 30 ? 5 : 6;\n})()};",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         }
+        ],
+        "expand": true
+       },
+       {
+        "type": "panel",
+        "id": "rd_sendpanel",
+        "layout": "vertical",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-plate;",
+        "widgets": [
+         {
+          "type": "html",
+          "id": "rd_t6",
+          "height": 16,
+          "html": "<div class=\"rd-title\">Sends from <b>OSC{/rd/sel/num, --, false}</b> to</div>",
+          "css": "class: rd-raw;\nclass: rd-titlebar;",
+          "interaction": false
+         },
+         {
+          "type": "panel",
+          "id": "rd_pins",
+          "layout": "default",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-pins;\n--rd-pinrow: OSC{/rd/pinrow, 34, false}rem;",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_pin_1",
+            "address": "/rd/pin/1",
+            "mode": "toggle",
+            "label": "1",
+            "visible": "OSC{/rd/pin/1/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/1/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/1/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_2",
+            "address": "/rd/pin/2",
+            "mode": "toggle",
+            "label": "2",
+            "visible": "OSC{/rd/pin/2/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/2/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/2/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_3",
+            "address": "/rd/pin/3",
+            "mode": "toggle",
+            "label": "3",
+            "visible": "OSC{/rd/pin/3/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/3/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/3/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_4",
+            "address": "/rd/pin/4",
+            "mode": "toggle",
+            "label": "4",
+            "visible": "OSC{/rd/pin/4/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/4/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/4/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_5",
+            "address": "/rd/pin/5",
+            "mode": "toggle",
+            "label": "5",
+            "visible": "OSC{/rd/pin/5/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/5/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/5/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_6",
+            "address": "/rd/pin/6",
+            "mode": "toggle",
+            "label": "6",
+            "visible": "OSC{/rd/pin/6/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/6/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/6/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_7",
+            "address": "/rd/pin/7",
+            "mode": "toggle",
+            "label": "7",
+            "visible": "OSC{/rd/pin/7/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/7/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/7/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_8",
+            "address": "/rd/pin/8",
+            "mode": "toggle",
+            "label": "8",
+            "visible": "OSC{/rd/pin/8/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/8/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/8/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_9",
+            "address": "/rd/pin/9",
+            "mode": "toggle",
+            "label": "9",
+            "visible": "OSC{/rd/pin/9/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/9/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/9/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_10",
+            "address": "/rd/pin/10",
+            "mode": "toggle",
+            "label": "10",
+            "visible": "OSC{/rd/pin/10/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/10/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/10/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_11",
+            "address": "/rd/pin/11",
+            "mode": "toggle",
+            "label": "11",
+            "visible": "OSC{/rd/pin/11/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/11/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/11/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_12",
+            "address": "/rd/pin/12",
+            "mode": "toggle",
+            "label": "12",
+            "visible": "OSC{/rd/pin/12/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/12/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/12/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_13",
+            "address": "/rd/pin/13",
+            "mode": "toggle",
+            "label": "13",
+            "visible": "OSC{/rd/pin/13/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/13/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/13/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_14",
+            "address": "/rd/pin/14",
+            "mode": "toggle",
+            "label": "14",
+            "visible": "OSC{/rd/pin/14/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/14/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/14/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_15",
+            "address": "/rd/pin/15",
+            "mode": "toggle",
+            "label": "15",
+            "visible": "OSC{/rd/pin/15/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/15/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/15/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_16",
+            "address": "/rd/pin/16",
+            "mode": "toggle",
+            "label": "16",
+            "visible": "OSC{/rd/pin/16/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/16/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/16/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_17",
+            "address": "/rd/pin/17",
+            "mode": "toggle",
+            "label": "17",
+            "visible": "OSC{/rd/pin/17/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/17/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/17/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_18",
+            "address": "/rd/pin/18",
+            "mode": "toggle",
+            "label": "18",
+            "visible": "OSC{/rd/pin/18/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/18/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/18/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_19",
+            "address": "/rd/pin/19",
+            "mode": "toggle",
+            "label": "19",
+            "visible": "OSC{/rd/pin/19/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/19/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/19/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_20",
+            "address": "/rd/pin/20",
+            "mode": "toggle",
+            "label": "20",
+            "visible": "OSC{/rd/pin/20/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/20/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/20/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_21",
+            "address": "/rd/pin/21",
+            "mode": "toggle",
+            "label": "21",
+            "visible": "OSC{/rd/pin/21/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/21/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/21/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_22",
+            "address": "/rd/pin/22",
+            "mode": "toggle",
+            "label": "22",
+            "visible": "OSC{/rd/pin/22/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/22/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/22/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_23",
+            "address": "/rd/pin/23",
+            "mode": "toggle",
+            "label": "23",
+            "visible": "OSC{/rd/pin/23/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/23/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/23/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_24",
+            "address": "/rd/pin/24",
+            "mode": "toggle",
+            "label": "24",
+            "visible": "OSC{/rd/pin/24/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/24/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/24/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_25",
+            "address": "/rd/pin/25",
+            "mode": "toggle",
+            "label": "25",
+            "visible": "OSC{/rd/pin/25/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/25/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/25/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_26",
+            "address": "/rd/pin/26",
+            "mode": "toggle",
+            "label": "26",
+            "visible": "OSC{/rd/pin/26/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/26/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/26/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_27",
+            "address": "/rd/pin/27",
+            "mode": "toggle",
+            "label": "27",
+            "visible": "OSC{/rd/pin/27/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/27/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/27/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_28",
+            "address": "/rd/pin/28",
+            "mode": "toggle",
+            "label": "28",
+            "visible": "OSC{/rd/pin/28/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/28/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/28/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_29",
+            "address": "/rd/pin/29",
+            "mode": "toggle",
+            "label": "29",
+            "visible": "OSC{/rd/pin/29/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/29/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/29/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_30",
+            "address": "/rd/pin/30",
+            "mode": "toggle",
+            "label": "30",
+            "visible": "OSC{/rd/pin/30/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/30/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/30/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_31",
+            "address": "/rd/pin/31",
+            "mode": "toggle",
+            "label": "31",
+            "visible": "OSC{/rd/pin/31/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/31/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/31/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "button",
+            "id": "rd_pin_32",
+            "address": "/rd/pin/32",
+            "mode": "toggle",
+            "label": "32",
+            "visible": "OSC{/rd/pin/32/on, 0, false}",
+            "interaction": "#{OSC{/rd/pin/32/self, 0, false} ? false : true}",
+            "css": "class: rd-pin;\n--rd-self: OSC{/rd/pin/32/self, 0, false};",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           }
+          ],
+          "height": "OSC{/rd/pinh, 34, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_sendhead",
+          "layout": "horizontal",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-gap;",
+          "widgets": [
+           {
+            "type": "html",
+            "id": "rd_t7",
+            "height": "auto",
+            "html": "<div class=\"rd-title\">Levels</div>",
+            "css": "class: rd-raw;\nclass: rd-titlebar;",
+            "interaction": false,
+            "expand": true
+           },
+           {
+            "type": "button",
+            "id": "rd_send_prev",
+            "address": "/rd/send/page/step",
+            "mode": "tap",
+            "on": -1,
+            "label": "^caret-left",
+            "width": 34,
+            "visible": "OSC{/rd/send/page/on, 0, false}",
+            "css": "class: rd-key;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "text",
+            "id": "rd_send_label",
+            "address": "/rd/send/page/label",
+            "width": 74,
+            "value": "",
+            "visible": "OSC{/rd/send/page/on, 0, false}",
+            "css": "class: rd-lcd;\nclass: rd-small;"
+           },
+           {
+            "type": "button",
+            "id": "rd_send_next",
+            "address": "/rd/send/page/step",
+            "mode": "tap",
+            "on": 1,
+            "label": "^caret-right",
+            "width": 34,
+            "visible": "OSC{/rd/send/page/on, 0, false}",
+            "css": "class: rd-key;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           }
+          ],
+          "height": 20
+         },
+         {
+          "type": "panel",
+          "id": "rd_slots",
+          "layout": "horizontal",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-gap;",
+          "widgets": [
+           {
+            "type": "panel",
+            "id": "rd_slot_1",
+            "layout": "vertical",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-slot;\n--rd-on: OSC{/rd/send/1/on, 0, false};",
+            "widgets": [
+             {
+              "type": "html",
+              "id": "rd_slot_1_num",
+              "height": 10,
+              "interaction": false,
+              "html": "OSC{/rd/send/1/num, , false}",
+              "css": "class: rd-raw;\nclass: rd-slotnum;"
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_1_name",
+              "address": "/rd/send/1/name",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-slotname;"
+             },
+             {
+              "type": "canvas",
+              "id": "rd_slot_1_vol",
+              "address": "/rd/send/1/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "#f2a72e",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    var d = height < width * 1.7 ? (event.movementX - event.movementY) / 170 : -event.movementY / globals.rd.faderTravel(height)\n    locals.v = globals.rd.clamp(locals.v + d * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "if (height < width * 1.7) globals.rd.knob(ctx, width, height, value, '#f2a72e', false)\nelse globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_1_str",
+              "address": "/rd/send/1/str",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-readout;"
+             }
+            ],
+            "expand": true,
+            "interaction": "OSC{/rd/send/1/on, 0, false}"
+           },
+           {
+            "type": "panel",
+            "id": "rd_slot_2",
+            "layout": "vertical",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-slot;\n--rd-on: OSC{/rd/send/2/on, 0, false};",
+            "widgets": [
+             {
+              "type": "html",
+              "id": "rd_slot_2_num",
+              "height": 10,
+              "interaction": false,
+              "html": "OSC{/rd/send/2/num, , false}",
+              "css": "class: rd-raw;\nclass: rd-slotnum;"
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_2_name",
+              "address": "/rd/send/2/name",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-slotname;"
+             },
+             {
+              "type": "canvas",
+              "id": "rd_slot_2_vol",
+              "address": "/rd/send/2/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "#f2a72e",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    var d = height < width * 1.7 ? (event.movementX - event.movementY) / 170 : -event.movementY / globals.rd.faderTravel(height)\n    locals.v = globals.rd.clamp(locals.v + d * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "if (height < width * 1.7) globals.rd.knob(ctx, width, height, value, '#f2a72e', false)\nelse globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_2_str",
+              "address": "/rd/send/2/str",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-readout;"
+             }
+            ],
+            "expand": true,
+            "interaction": "OSC{/rd/send/2/on, 0, false}"
+           },
+           {
+            "type": "panel",
+            "id": "rd_slot_3",
+            "layout": "vertical",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-slot;\n--rd-on: OSC{/rd/send/3/on, 0, false};",
+            "widgets": [
+             {
+              "type": "html",
+              "id": "rd_slot_3_num",
+              "height": 10,
+              "interaction": false,
+              "html": "OSC{/rd/send/3/num, , false}",
+              "css": "class: rd-raw;\nclass: rd-slotnum;"
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_3_name",
+              "address": "/rd/send/3/name",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-slotname;"
+             },
+             {
+              "type": "canvas",
+              "id": "rd_slot_3_vol",
+              "address": "/rd/send/3/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "#f2a72e",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    var d = height < width * 1.7 ? (event.movementX - event.movementY) / 170 : -event.movementY / globals.rd.faderTravel(height)\n    locals.v = globals.rd.clamp(locals.v + d * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "if (height < width * 1.7) globals.rd.knob(ctx, width, height, value, '#f2a72e', false)\nelse globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_3_str",
+              "address": "/rd/send/3/str",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-readout;"
+             }
+            ],
+            "expand": true,
+            "interaction": "OSC{/rd/send/3/on, 0, false}"
+           },
+           {
+            "type": "panel",
+            "id": "rd_slot_4",
+            "layout": "vertical",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-slot;\n--rd-on: OSC{/rd/send/4/on, 0, false};",
+            "widgets": [
+             {
+              "type": "html",
+              "id": "rd_slot_4_num",
+              "height": 10,
+              "interaction": false,
+              "html": "OSC{/rd/send/4/num, , false}",
+              "css": "class: rd-raw;\nclass: rd-slotnum;"
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_4_name",
+              "address": "/rd/send/4/name",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-slotname;"
+             },
+             {
+              "type": "canvas",
+              "id": "rd_slot_4_vol",
+              "address": "/rd/send/4/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "#f2a72e",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    var d = height < width * 1.7 ? (event.movementX - event.movementY) / 170 : -event.movementY / globals.rd.faderTravel(height)\n    locals.v = globals.rd.clamp(locals.v + d * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "if (height < width * 1.7) globals.rd.knob(ctx, width, height, value, '#f2a72e', false)\nelse globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_4_str",
+              "address": "/rd/send/4/str",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-readout;"
+             }
+            ],
+            "expand": true,
+            "interaction": "OSC{/rd/send/4/on, 0, false}"
+           },
+           {
+            "type": "panel",
+            "id": "rd_slot_5",
+            "layout": "vertical",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-slot;\n--rd-on: OSC{/rd/send/5/on, 0, false};",
+            "widgets": [
+             {
+              "type": "html",
+              "id": "rd_slot_5_num",
+              "height": 10,
+              "interaction": false,
+              "html": "OSC{/rd/send/5/num, , false}",
+              "css": "class: rd-raw;\nclass: rd-slotnum;"
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_5_name",
+              "address": "/rd/send/5/name",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-slotname;"
+             },
+             {
+              "type": "canvas",
+              "id": "rd_slot_5_vol",
+              "address": "/rd/send/5/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "#f2a72e",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    var d = height < width * 1.7 ? (event.movementX - event.movementY) / 170 : -event.movementY / globals.rd.faderTravel(height)\n    locals.v = globals.rd.clamp(locals.v + d * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "if (height < width * 1.7) globals.rd.knob(ctx, width, height, value, '#f2a72e', false)\nelse globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "text",
+              "id": "rd_slot_5_str",
+              "address": "/rd/send/5/str",
+              "height": 16,
+              "value": "",
+              "css": "class: rd-readout;"
+             }
+            ],
+            "expand": true,
+            "interaction": "OSC{/rd/send/5/on, 0, false}"
+           }
+          ],
+          "expand": true
+         }
+        ],
+        "expand": 1.16
+       }
+      ],
+      "height": 298
+     },
+     {
+      "type": "panel",
+      "id": "rd_mixer",
+      "layout": "vertical",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": false,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "class: rd-plate;\nclass: rd-tight;",
+      "widgets": [
+       {
+        "type": "panel",
+        "id": "rd_mixhead",
+        "layout": "horizontal",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-gap;",
+        "widgets": [
+         {
+          "type": "html",
+          "id": "rd_t8",
+          "height": "auto",
+          "html": "<div class=\"rd-title\">Mixer</div>",
+          "css": "class: rd-raw;\nclass: rd-titlebar;",
+          "interaction": false,
+          "expand": true
+         },
+         {
+          "type": "button",
+          "id": "rd_bank_prev",
+          "address": "/rd/bank/step",
+          "mode": "tap",
+          "on": -1,
+          "label": "^caret-left",
+          "width": 40,
+          "css": "class: rd-key;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "text",
+          "id": "rd_bank_label",
+          "address": "/rd/bank/label",
+          "width": 62,
+          "value": "01-08",
+          "css": "class: rd-lcd;\nclass: rd-small;"
+         },
+         {
+          "type": "button",
+          "id": "rd_bank_next",
+          "address": "/rd/bank/step",
+          "mode": "tap",
+          "on": 1,
+          "label": "^caret-right",
+          "width": 40,
+          "css": "class: rd-key;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         }
+        ],
+        "height": 22
+       },
+       {
+        "type": "panel",
+        "id": "rd_strips",
+        "layout": "horizontal",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-gap;",
+        "widgets": [
+         {
+          "type": "panel",
+          "id": "rd_strip_1",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/1/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/1/on, 0, false};\n--rd-sel: OSC{/rd/strip/1/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_1_pick",
+            "address": "/rd/strip/1/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/1/num, 01, false}</span><span class=\"tape\">OSC{/rd/strip/1/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_1_pan",
+            "address": "/rd/strip/1/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_1_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_1_fx",
+            "address": "/rd/strip/1/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/1/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_1_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_1_mute",
+              "address": "/rd/strip/1/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_1_solo",
+              "address": "/rd/strip/1/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_1_arm",
+            "address": "/rd/strip/1/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_1_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_1_vol",
+              "address": "/rd/strip/1/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/1/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_1_vu",
+              "address": "/rd/strip/1/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_1_str",
+            "address": "/rd/strip/1/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/1/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_2",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/2/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/2/on, 0, false};\n--rd-sel: OSC{/rd/strip/2/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_2_pick",
+            "address": "/rd/strip/2/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/2/num, 02, false}</span><span class=\"tape\">OSC{/rd/strip/2/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_2_pan",
+            "address": "/rd/strip/2/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_2_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_2_fx",
+            "address": "/rd/strip/2/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/2/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_2_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_2_mute",
+              "address": "/rd/strip/2/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_2_solo",
+              "address": "/rd/strip/2/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_2_arm",
+            "address": "/rd/strip/2/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_2_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_2_vol",
+              "address": "/rd/strip/2/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/2/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_2_vu",
+              "address": "/rd/strip/2/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_2_str",
+            "address": "/rd/strip/2/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/2/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_3",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/3/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/3/on, 0, false};\n--rd-sel: OSC{/rd/strip/3/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_3_pick",
+            "address": "/rd/strip/3/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/3/num, 03, false}</span><span class=\"tape\">OSC{/rd/strip/3/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_3_pan",
+            "address": "/rd/strip/3/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_3_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_3_fx",
+            "address": "/rd/strip/3/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/3/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_3_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_3_mute",
+              "address": "/rd/strip/3/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_3_solo",
+              "address": "/rd/strip/3/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_3_arm",
+            "address": "/rd/strip/3/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_3_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_3_vol",
+              "address": "/rd/strip/3/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/3/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_3_vu",
+              "address": "/rd/strip/3/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_3_str",
+            "address": "/rd/strip/3/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/3/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_4",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/4/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/4/on, 0, false};\n--rd-sel: OSC{/rd/strip/4/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_4_pick",
+            "address": "/rd/strip/4/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/4/num, 04, false}</span><span class=\"tape\">OSC{/rd/strip/4/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_4_pan",
+            "address": "/rd/strip/4/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_4_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_4_fx",
+            "address": "/rd/strip/4/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/4/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_4_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_4_mute",
+              "address": "/rd/strip/4/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_4_solo",
+              "address": "/rd/strip/4/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_4_arm",
+            "address": "/rd/strip/4/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_4_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_4_vol",
+              "address": "/rd/strip/4/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/4/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_4_vu",
+              "address": "/rd/strip/4/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_4_str",
+            "address": "/rd/strip/4/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/4/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_5",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/5/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/5/on, 0, false};\n--rd-sel: OSC{/rd/strip/5/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_5_pick",
+            "address": "/rd/strip/5/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/5/num, 05, false}</span><span class=\"tape\">OSC{/rd/strip/5/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_5_pan",
+            "address": "/rd/strip/5/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_5_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_5_fx",
+            "address": "/rd/strip/5/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/5/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_5_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_5_mute",
+              "address": "/rd/strip/5/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_5_solo",
+              "address": "/rd/strip/5/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_5_arm",
+            "address": "/rd/strip/5/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_5_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_5_vol",
+              "address": "/rd/strip/5/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/5/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_5_vu",
+              "address": "/rd/strip/5/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_5_str",
+            "address": "/rd/strip/5/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/5/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_6",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/6/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/6/on, 0, false};\n--rd-sel: OSC{/rd/strip/6/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_6_pick",
+            "address": "/rd/strip/6/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/6/num, 06, false}</span><span class=\"tape\">OSC{/rd/strip/6/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_6_pan",
+            "address": "/rd/strip/6/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_6_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_6_fx",
+            "address": "/rd/strip/6/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/6/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_6_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_6_mute",
+              "address": "/rd/strip/6/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_6_solo",
+              "address": "/rd/strip/6/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_6_arm",
+            "address": "/rd/strip/6/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_6_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_6_vol",
+              "address": "/rd/strip/6/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/6/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_6_vu",
+              "address": "/rd/strip/6/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_6_str",
+            "address": "/rd/strip/6/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/6/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_7",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/7/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/7/on, 0, false};\n--rd-sel: OSC{/rd/strip/7/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_7_pick",
+            "address": "/rd/strip/7/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/7/num, 07, false}</span><span class=\"tape\">OSC{/rd/strip/7/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_7_pan",
+            "address": "/rd/strip/7/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_7_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_7_fx",
+            "address": "/rd/strip/7/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/7/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_7_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_7_mute",
+              "address": "/rd/strip/7/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_7_solo",
+              "address": "/rd/strip/7/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_7_arm",
+            "address": "/rd/strip/7/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_7_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_7_vol",
+              "address": "/rd/strip/7/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/7/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_7_vu",
+              "address": "/rd/strip/7/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_7_str",
+            "address": "/rd/strip/7/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/7/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_strip_8",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\n--rd-col: OSC{/rd/strip/8/col, #5b564d, false};\n--rd-on: OSC{/rd/strip/8/on, 0, false};\n--rd-sel: OSC{/rd/strip/8/sel, 0, false};",
+          "widgets": [
+           {
+            "type": "button",
+            "id": "rd_strip_8_pick",
+            "address": "/rd/strip/8/pick",
+            "mode": "tap",
+            "label": false,
+            "height": 40,
+            "html": "<span class=\"num\">OSC{/rd/strip/8/num, 08, false}</span><span class=\"tape\">OSC{/rd/strip/8/name, , false}</span>",
+            "css": "class: rd-raw;\nclass: rd-scribble;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "canvas",
+            "id": "rd_strip_8_pan",
+            "address": "/rd/strip/8/pan",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0.5,
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') {\n    var now = Date.now()\n    locals.v = +value || 0; locals.pid = event.pointerId\n    if (now - (locals.t || 0) < 330) { locals.v = 0.5; set('this', 0.5) }\n    locals.t = now\n}\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v + (event.movementX - event.movementY) / 170 * fine)\n    var v = locals.v\n    if (Math.abs(v - 0.5) < 0.035) v = 0.5\n    set('this', v)\n}",
+            "onDraw": "globals.rd.knob(ctx, width, height, value, null, true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "height": 44
+           },
+           {
+            "type": "html",
+            "id": "rd_strip_8_panl",
+            "height": 8,
+            "interaction": false,
+            "html": "PAN",
+            "css": "class: rd-raw;\nclass: rd-knobcap;"
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_8_fx",
+            "address": "/rd/strip/8/fx",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-fx;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": false,
+            "height": 24,
+            "html": "<i class=\"dot\"></i><span class=\"cap\">FX</span><span class=\"badge\">OSC{/rd/strip/8/nfx, , false}</span>"
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_8_ms",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-gap;",
+            "widgets": [
+             {
+              "type": "button",
+              "id": "rd_strip_8_mute",
+              "address": "/rd/strip/8/mute",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-mute;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "M",
+              "expand": true
+             },
+             {
+              "type": "button",
+              "id": "rd_strip_8_solo",
+              "address": "/rd/strip/8/solo",
+              "mode": "toggle",
+              "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-solo;",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true,
+              "label": "S",
+              "expand": true
+             }
+            ],
+            "height": 30
+           },
+           {
+            "type": "button",
+            "id": "rd_strip_8_arm",
+            "address": "/rd/strip/8/arm",
+            "mode": "toggle",
+            "css": "class: rd-key;\nclass: rd-tog;\nclass: rd-arm;",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true,
+            "label": "ARM",
+            "height": 30
+           },
+           {
+            "type": "panel",
+            "id": "rd_strip_8_fd",
+            "layout": "horizontal",
+            "padding": 0,
+            "innerPadding": false,
+            "scroll": false,
+            "alphaStroke": 0,
+            "lineWidth": 0,
+            "colorBg": "transparent",
+            "css": "class: rd-nogap;",
+            "widgets": [
+             {
+              "type": "canvas",
+              "id": "rd_strip_8_vol",
+              "address": "/rd/strip/8/vol",
+              "valueLength": 1,
+              "decimals": 5,
+              "default": 0,
+              "expand": true,
+              "colorFill": "OSC{/rd/strip/8/col, #8d8676, false}",
+              "css": "class: rd-cv;",
+              "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+              "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), false)",
+              "target": "127.0.0.1:65501",
+              "ignoreDefaults": true
+             },
+             {
+              "type": "canvas",
+              "id": "rd_strip_8_vu",
+              "address": "/rd/strip/8/vu",
+              "valueLength": 1,
+              "width": 12,
+              "interaction": false,
+              "css": "class: rd-cv;",
+              "onDraw": "globals.rd.meter(ctx, width, height, value, get('rd_scale'))"
+             }
+            ],
+            "expand": true
+           },
+           {
+            "type": "text",
+            "id": "rd_strip_8_str",
+            "address": "/rd/strip/8/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "expand": true,
+          "interaction": "OSC{/rd/strip/8/on, 0, false}"
+         },
+         {
+          "type": "panel",
+          "id": "rd_master",
+          "layout": "vertical",
+          "padding": 0,
+          "innerPadding": false,
+          "scroll": false,
+          "alphaStroke": 0,
+          "lineWidth": 0,
+          "colorBg": "transparent",
+          "css": "class: rd-strip;\nclass: rd-master;\n--rd-on: 1;",
+          "widgets": [
+           {
+            "type": "html",
+            "id": "rd_mastertag",
+            "height": 40,
+            "interaction": false,
+            "html": "MASTER",
+            "css": "class: rd-raw;\nclass: rd-mastertag;"
+           },
+           {
+            "type": "canvas",
+            "id": "rd_master_vol",
+            "address": "/rd/master/vol",
+            "valueLength": 1,
+            "decimals": 5,
+            "default": 0,
+            "expand": true,
+            "colorFill": "#e8642a",
+            "css": "class: rd-cv;",
+            "onTouch": "if (event.type == 'start') { locals.v = +value || 0; locals.pid = event.pointerId }\nelse if (event.type == 'move' && (event.pointerId === undefined || event.pointerId === locals.pid)) {\n    var fine = (event.shiftKey || event.ctrlKey) ? 0.2 : 1\n    locals.v = globals.rd.clamp(locals.v - event.movementY / globals.rd.faderTravel(height) * fine)\n    set('this', locals.v)\n}",
+            "onDraw": "globals.rd.fader(ctx, width, height, value, cssVars.colorFill, get('rd_scale'), true)",
+            "target": "127.0.0.1:65501",
+            "ignoreDefaults": true
+           },
+           {
+            "type": "text",
+            "id": "rd_master_str",
+            "address": "/rd/master/str",
+            "height": 18,
+            "value": "",
+            "css": "class: rd-readout;"
+           }
+          ],
+          "width": 84
+         }
+        ],
+        "expand": true
+       }
+      ],
+      "expand": true
+     }
+    ],
+    "expand": true
+   },
+   {
+    "type": "panel",
+    "id": "rd_right",
+    "layout": "vertical",
+    "padding": 0,
+    "innerPadding": false,
+    "scroll": false,
+    "alphaStroke": 0,
+    "lineWidth": 0,
+    "colorBg": "transparent",
+    "css": "",
+    "widgets": [
+     {
+      "type": "panel",
+      "id": "rd_bridge",
+      "layout": "vertical",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": false,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "class: rd-plate;",
+      "widgets": [
+       {
+        "type": "html",
+        "id": "rd_brand_r",
+        "height": 26,
+        "interaction": false,
+        "css": "class: rd-raw;\nclass: rd-brand;",
+        "html": "<span class=\"sub\" style=\"padding-left:0\">Remote deck<br>for Reaper</span><span class=\"stripes\"></span>"
+       },
+       {
+        "type": "panel",
+        "id": "rd_vus",
+        "layout": "horizontal",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-gap;",
+        "widgets": [
+         {
+          "type": "canvas",
+          "id": "rd_vu_l",
+          "address": "/rd/master/vu/L",
+          "valueLength": 1,
+          "expand": true,
+          "interaction": false,
+          "continuous": 30,
+          "css": "class: rd-cv;",
+          "onDraw": "globals.rd.vu(ctx, width, height, value, locals, \"LEFT\")"
+         },
+         {
+          "type": "canvas",
+          "id": "rd_vu_r",
+          "address": "/rd/master/vu/R",
+          "valueLength": 1,
+          "expand": true,
+          "interaction": false,
+          "continuous": 30,
+          "css": "class: rd-cv;",
+          "onDraw": "globals.rd.vu(ctx, width, height, value, locals, \"RIGHT\")"
+         }
+        ],
+        "expand": true
+       },
+       {
+        "type": "text",
+        "id": "rd_time",
+        "address": "/rd/time",
+        "height": 54,
+        "value": "00:00.000",
+        "css": "class: rd-lcd;\nclass: rd-counter;"
+       },
+       {
+        "type": "panel",
+        "id": "rd_subrow",
+        "layout": "horizontal",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-gap;",
+        "widgets": [
+         {
+          "type": "text",
+          "id": "rd_beat",
+          "address": "/rd/beat",
+          "width": 96,
+          "value": "",
+          "css": "class: rd-lcd;\nclass: rd-counter;\nclass: rd-beat;"
+         },
+         {
+          "type": "html",
+          "id": "rd_lamps",
+          "expand": true,
+          "interaction": false,
+          "css": "class: rd-raw;\nclass: rd-lamps;",
+          "html": "<span class=\"l\"><i style=\"--c:#86c440;--o:OSC{/rd/bridge, 0, false}\"></i>BRIDGE</span><span class=\"l\"><i style=\"--c:#f2a72e;--o:OSC{/rd/osc, 0, false}\"></i>METERS</span>"
+         }
+        ],
+        "height": 24
+       }
+      ],
+      "height": 298
+     },
+     {
+      "type": "panel",
+      "id": "rd_transport",
+      "layout": "vertical",
+      "padding": 0,
+      "innerPadding": false,
+      "scroll": false,
+      "alphaStroke": 0,
+      "lineWidth": 0,
+      "colorBg": "transparent",
+      "css": "class: rd-plate;",
+      "widgets": [
+       {
+        "type": "html",
+        "id": "rd_t9",
+        "height": 16,
+        "html": "<div class=\"rd-title\">Transport</div>",
+        "css": "class: rd-raw;\nclass: rd-titlebar;",
+        "interaction": false
+       },
+       {
+        "type": "panel",
+        "id": "rd_keys",
+        "layout": "grid",
+        "padding": 0,
+        "innerPadding": false,
+        "scroll": false,
+        "alphaStroke": 0,
+        "lineWidth": 0,
+        "colorBg": "transparent",
+        "css": "class: rd-keys;",
+        "widgets": [
+         {
+          "type": "button",
+          "id": "rd_rtz",
+          "address": "/rd/act",
+          "preArgs": "rtz",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"fa fa-fw fa-backward-step\"></i><span class=\"cap\">To start</span>",
+          "css": "class: rd-key;\nclass: rd-cream;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_play",
+          "address": "/rd/act",
+          "preArgs": "play",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"lamp\"></i><i class=\"fa fa-fw fa-play\"></i><span class=\"cap\">Play</span>",
+          "css": "class: rd-key;\nclass: rd-cream;\nclass: rd-go;\n--rd-lit: OSC{/rd/lamp/play, 0, false};",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_stop",
+          "address": "/rd/act",
+          "preArgs": "stop",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"fa fa-fw fa-stop\"></i><span class=\"cap\">Stop</span>",
+          "css": "class: rd-key;\nclass: rd-cream;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_rec",
+          "address": "/rd/act",
+          "preArgs": "rec",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"lamp\"></i><i class=\"fa fa-fw fa-circle\"></i><span class=\"cap\">Record</span>",
+          "css": "class: rd-key;\nclass: rd-recred;\n--rd-lit: OSC{/rd/lamp/rec, 0, false};",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_scrap",
+          "address": "/rd/act",
+          "preArgs": "scrap",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"fa fa-fw fa-xmark\"></i><span class=\"cap\">Scrap take</span>",
+          "css": "class: rd-key;\nclass: rd-danger;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_retake",
+          "address": "/rd/act",
+          "preArgs": "retake",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"fa fa-fw fa-rotate-left\"></i><span class=\"cap\">Retake</span>",
+          "css": "class: rd-key;\nclass: rd-danger;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_undo",
+          "address": "/rd/act",
+          "preArgs": "undo",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"fa fa-fw fa-reply\"></i><span class=\"cap\">Undo</span>",
+          "css": "class: rd-key;",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_click",
+          "address": "/rd/act",
+          "preArgs": "click",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"lamp\"></i><i class=\"fa fa-fw fa-bell\"></i><span class=\"cap\">Click</span>",
+          "css": "class: rd-key;\nclass: rd-warn;\n--rd-lit: OSC{/rd/lamp/click, 0, false};",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         },
+         {
+          "type": "button",
+          "id": "rd_loop",
+          "address": "/rd/act",
+          "preArgs": "loop",
+          "mode": "tap",
+          "label": false,
+          "html": "<i class=\"lamp\"></i><i class=\"fa fa-fw fa-repeat\"></i><span class=\"cap\">Loop</span>",
+          "css": "class: rd-key;\nclass: rd-warn;\n--rd-lit: OSC{/rd/lamp/repeat, 0, false};",
+          "target": "127.0.0.1:65501",
+          "ignoreDefaults": true
+         }
+        ],
+        "expand": true,
+        "gridTemplate": 3
+       },
+       {
+        "type": "text",
+        "id": "rd_msg",
+        "address": "/rd/msg",
+        "height": 16,
+        "value": "",
+        "css": "class: rd-msg;"
+       }
+      ],
+      "expand": true
+     }
+    ],
+    "width": 306
+   },
+   {
+    "type": "variable",
+    "id": "rd_scale",
+    "address": "/rd/scale",
+    "value": ""
+   }
+  ]
+ }
+}
