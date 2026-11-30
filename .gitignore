@@ -1,0 +1,7 @@
+node_modules/
+dev/test/.run/
+dev/test/.shots/
+# written while the deck is running
+rd8_state.json
+rd8_cmd.txt
+rd8_prefs.json
